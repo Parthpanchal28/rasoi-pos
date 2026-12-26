@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RasoiPOS</string>
+    <string name="title_activity_main">RasoiPOS</string>
+    <string name="package_name">com.rasoipos.app</string>
+    <string name="custom_url_scheme">com.rasoipos.app</string>
+</resources>
