@@ -88,8 +88,8 @@ function PosAppShell() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Compact Sticky App Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 print:hidden">
+      {/* Compact Sticky App Header (with Android/iOS status bar safe area) */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 pt-safe print:hidden">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-orange-600 text-white flex items-center justify-center shrink-0">
