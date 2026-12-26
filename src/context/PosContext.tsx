@@ -17,6 +17,25 @@ import type {
 } from '../types/pos';
 import { EMPTY_STATE } from '../data/seed';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  syncCategoryDelete,
+  syncCategoryInsert,
+  syncCustomerUpsert,
+  syncInitialSetup,
+  syncKotInsert,
+  syncKotItemDone,
+  syncKotStatus,
+  syncMenuItemDelete,
+  syncMenuItemInsert,
+  syncMenuItemUpdate,
+  syncOrderUpsert,
+  syncProfileDelete,
+  syncProfileInsert,
+  syncProfilePinUpdate,
+  syncTableDelete,
+  syncTableInsert,
+  syncTableUpdate,
+} from '../lib/supabaseSync';
 import { calculateBillTotals, playKotAlert, uid } from '../lib/utils';
 import { useToast } from './ToastContext';
 
@@ -208,10 +227,12 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
             kotItemsByKot.set(ki.kot_id, arr);
           }
 
+          const hasRemoteProfiles = (profRes.data ?? []).length > 0;
           isRemoteUpdateRef.current = true;
           setState((prev) => ({
             ...prev,
-            profiles: (profRes.data as Profile[]) || prev.profiles,
+            isInitialized: hasRemoteProfiles ? true : prev.isInitialized,
+            profiles: hasRemoteProfiles ? (profRes.data as Profile[]) : prev.profiles,
             tables: tablesRes.data.map((t) => ({
               id: t.id,
               label: t.label,
@@ -261,6 +282,9 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'kots' }, refreshFromSupabase)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'kot_items' }, refreshFromSupabase)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, refreshFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_categories' }, refreshFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, refreshFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, refreshFromSupabase)
       .subscribe();
 
     return () => {
@@ -298,27 +322,29 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
 
       let resultOrder!: Order;
 
+      const kotToSync: Kot = {
+        id: kotId,
+        order_id: payload.existingOrderId ?? '',
+        kot_number: state.nextKotNumber,
+        status: 'pending',
+        created_at: now,
+        updated_at: now,
+        items: payload.items.map((it) => ({
+          id: uid('ki'),
+          kot_id: kotId,
+          menu_item_id: it.menu_item_id,
+          item_name: it.item_name,
+          price: it.price,
+          quantity: it.quantity,
+          notes: it.notes,
+          is_done: false,
+          is_veg: it.is_veg,
+        })),
+      };
+
       setState((prev) => {
         const kotNumber = prev.nextKotNumber;
-        const kot: Kot = {
-          id: kotId,
-          order_id: payload.existingOrderId ?? '',
-          kot_number: kotNumber,
-          status: 'pending',
-          created_at: now,
-          updated_at: now,
-          items: payload.items.map((it) => ({
-            id: uid('ki'),
-            kot_id: kotId,
-            menu_item_id: it.menu_item_id,
-            item_name: it.item_name,
-            price: it.price,
-            quantity: it.quantity,
-            notes: it.notes,
-            is_done: false,
-            is_veg: it.is_veg,
-          })),
-        };
+        const kot: Kot = { ...kotToSync, kot_number: kotNumber };
 
         let nextOrders = [...prev.orders];
         let nextTables = [...prev.tables];
@@ -377,6 +403,21 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        // Sync to Supabase cloud in proper FK order (Order -> Table -> KOT -> KOT Items)
+        const orderForSync = resultOrder;
+        const kotForSync = { ...kot };
+        if (orderForSync) {
+          void syncOrderUpsert(orderForSync).then(() => {
+            if (payload.tableId) {
+              void syncTableUpdate(payload.tableId, {
+                status: 'occupied',
+                active_order_id: orderForSync.id,
+              });
+            }
+            void syncKotInsert(kotForSync);
+          });
+        }
+
         return {
           ...prev,
           orders: nextOrders,
@@ -433,6 +474,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
             : k
         ),
       }));
+      void syncKotStatus(kotId, nextStatus);
       showToast(`Ticket marked ${nextStatus.toUpperCase()}`, 'info');
     },
     [showToast]
@@ -443,9 +485,12 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       kots: prev.kots.map((k) => {
         if (k.id !== kotId) return k;
-        const nextItems = k.items.map((it) =>
-          it.id === kotItemId ? { ...it, is_done: !it.is_done } : it
-        );
+        const nextItems = k.items.map((it) => {
+          if (it.id !== kotItemId) return it;
+          const nextDone = !it.is_done;
+          void syncKotItemDone(kotItemId, nextDone);
+          return { ...it, is_done: nextDone };
+        });
         return {
           ...k,
           items: nextItems,
@@ -475,6 +520,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
 
         return { ...prev, kots: nextKots, orders: nextOrders };
       });
+      void syncKotStatus(kotId, 'cancelled', reason);
       showToast('KOT cancelled & logged', 'info');
     },
     [showToast]
@@ -487,6 +533,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         t.id === tableId && t.status === 'occupied' ? { ...t, status: 'billing' } : t
       ),
     }));
+    void syncTableUpdate(tableId, { status: 'billing' });
   }, []);
 
   const updateOrderDraft = useCallback(
@@ -611,6 +658,15 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
             )
           : prev.tables;
 
+        if (customerId) {
+          const custObj = nextCustomers.find((c) => c.id === customerId);
+          if (custObj) void syncCustomerUpsert(custObj);
+        }
+        void syncOrderUpsert(updatedOrder);
+        if (ord.table_id) {
+          void syncTableUpdate(ord.table_id, { status: 'available', active_order_id: null });
+        }
+
         return {
           ...prev,
           orders: nextOrders,
@@ -631,6 +687,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         const target = prev.menuItems.find((m) => m.id === itemId);
         if (!target) return prev;
         const nextAvail = !target.is_available;
+        void syncMenuItemUpdate(itemId, { is_available: nextAvail });
         showToast(
           `${target.name} marked ${nextAvail ? 'In Stock' : '86 / Out of Stock'}`,
           nextAvail ? 'success' : 'info'
@@ -648,10 +705,12 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
 
   const addMenuItem = useCallback(
     (item: Omit<MenuItem, 'id'>) => {
+      const created: MenuItem = { ...item, id: uid('m') };
       setState((prev) => ({
         ...prev,
-        menuItems: [...prev.menuItems, { ...item, id: uid('m') }],
+        menuItems: [...prev.menuItems, created],
       }));
+      void syncMenuItemInsert(created);
       showToast(`${item.name} added to menu`, 'success');
     },
     [showToast]
@@ -663,6 +722,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         menuItems: prev.menuItems.map((m) => (m.id === itemId ? { ...m, ...patch } : m)),
       }));
+      void syncMenuItemUpdate(itemId, patch);
       showToast('Menu item updated', 'success');
     },
     [showToast]
@@ -674,6 +734,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         menuItems: prev.menuItems.filter((m) => m.id !== itemId),
       }));
+      void syncMenuItemDelete(itemId);
       showToast('Menu item deleted', 'info');
     },
     [showToast]
@@ -683,16 +744,19 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
     (name: string) => {
       const clean = name.trim();
       if (!clean) return;
+      const created: MenuCategory = {
+        id: uid('cat'),
+        name: clean,
+        sort_order: state.categories.length + 1,
+      };
       setState((prev) => ({
         ...prev,
-        categories: [
-          ...prev.categories,
-          { id: uid('cat'), name: clean, sort_order: prev.categories.length + 1 },
-        ],
+        categories: [...prev.categories, created],
       }));
+      void syncCategoryInsert(created);
       showToast(`Category "${clean}" added`, 'success');
     },
-    [showToast]
+    [showToast, state.categories.length]
   );
 
   const deleteCategory = useCallback(
@@ -702,6 +766,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         categories: prev.categories.filter((c) => c.id !== categoryId),
         menuItems: prev.menuItems.filter((m) => m.category_id !== categoryId),
       }));
+      void syncCategoryDelete(categoryId);
       showToast('Category removed', 'info');
     },
     [showToast]
@@ -717,6 +782,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         profiles: prev.profiles.map((p) => (p.id === profileId ? { ...p, pin } : p)),
       }));
+      void syncProfilePinUpdate(profileId, pin);
       showToast('PIN updated', 'success');
     },
     [showToast]
@@ -783,6 +849,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
       };
 
       setState(freshState);
+      void syncInitialSetup(profiles, tables);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(freshState));
       } catch {
@@ -798,23 +865,22 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
     (label: string, seats: number) => {
       const clean = label.trim().toUpperCase();
       if (!clean) return;
+      const newTable = {
+        id: uid('tbl'),
+        label: clean,
+        seats: Math.max(1, seats || 4),
+        status: 'available' as const,
+        active_order_id: null,
+        sort_order: state.tables.length + 1,
+      };
       setState((prev) => ({
         ...prev,
-        tables: [
-          ...prev.tables,
-          {
-            id: uid('tbl'),
-            label: clean,
-            seats: Math.max(1, seats || 4),
-            status: 'available',
-            active_order_id: null,
-            sort_order: prev.tables.length + 1,
-          },
-        ],
+        tables: [...prev.tables, newTable],
       }));
+      void syncTableInsert(newTable);
       showToast(`Table ${clean} added`, 'success');
     },
-    [showToast]
+    [showToast, state.tables.length]
   );
 
   const deleteTable = useCallback(
@@ -823,6 +889,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         tables: prev.tables.filter((t) => t.id !== tableId),
       }));
+      void syncTableDelete(tableId);
       showToast('Table removed', 'info');
     },
     [showToast]
@@ -833,13 +900,18 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
       const cleanName = fullName.trim();
       const cleanPin = pin.replace(/\D/g, '').slice(0, 4);
       if (!cleanName || cleanPin.length !== 4) return;
+      const newProfile: Profile = {
+        id: uid('prof'),
+        full_name: cleanName,
+        role,
+        pin: cleanPin,
+        phone: phone?.trim(),
+      };
       setState((prev) => ({
         ...prev,
-        profiles: [
-          ...prev.profiles,
-          { id: uid('prof'), full_name: cleanName, role, pin: cleanPin, phone: phone?.trim() },
-        ],
+        profiles: [...prev.profiles, newProfile],
       }));
+      void syncProfileInsert(newProfile);
       showToast(`${cleanName} added as ${role}`, 'success');
     },
     [showToast]
@@ -851,6 +923,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         profiles: prev.profiles.filter((p) => p.id !== profileId),
       }));
+      void syncProfileDelete(profileId);
       showToast('Staff member removed', 'info');
     },
     [showToast]
