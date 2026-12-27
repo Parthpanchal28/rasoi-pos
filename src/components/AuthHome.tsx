@@ -13,23 +13,38 @@ import {
 import { usePos } from '../context/PosContext';
 import type { Profile } from '../types/pos';
 import { unlockAudio } from '../lib/utils';
+import {
+  createPendingTenantRequest,
+  SuperAdminScreen,
+} from '../screens/SuperAdminScreen';
 
-type AuthMode = 'home' | 'owner' | 'staff' | 'plans';
+type AuthMode = 'home' | 'owner' | 'staff' | 'plans' | 'request' | 'pending_sent' | 'dev_pin' | 'dev_portal';
 
 interface AuthHomeProps {
   onLoginSuccess: (profile: Profile) => void;
   onStartNewAccount: (selectedPlan: 'monthly' | 'yearly' | 'trial') => void;
 }
 
-// Product owner sales contact (change this to your own number anytime)
+// Product owner sales contact & Super Admin master PIN (change anytime)
 const SALES_PHONE = '9876543210';
+const DEV_MASTER_PIN = '9999';
 
-export function AuthHome({ onLoginSuccess, onStartNewAccount }: AuthHomeProps) {
+export function AuthHome({ onLoginSuccess }: AuthHomeProps) {
   const { state } = usePos();
   const [mode, setMode] = useState<AuthMode>('home');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>('monthly');
+  const [reqRestName, setReqRestName] = useState('');
+  const [reqOwnerName, setReqOwnerName] = useState('');
+  const [reqPhone, setReqPhone] = useState('');
+  const [reqPin, setReqPin] = useState('');
+  const [devPin, setDevPin] = useState('');
+
+  if (mode === 'dev_portal') {
+    return <SuperAdminScreen onBack={() => setMode('home')} />;
+  }
 
   const handleLogin = (roleScope: 'owner' | 'staff') => {
     setError('');
@@ -136,9 +151,53 @@ export function AuthHome({ onLoginSuccess, onStartNewAccount }: AuthHomeProps) {
               </div>
             </button>
 
-            <p className="text-center text-[11px] text-slate-400 pt-2">
-              Need help? Tap &ldquo;New Account &amp; Plans&rdquo; to contact sales
-            </p>
+            <button
+              onClick={() => {
+                setDevPin('');
+                setError('');
+                setMode('dev_pin');
+              }}
+              className="w-full text-center text-[11px] font-semibold text-slate-400 hover:text-orange-600 pt-3 transition"
+            >
+              Developer / Super Admin Portal
+            </button>
+          </div>
+        )}
+
+        {/* DEVELOPER MASTER PIN */}
+        {mode === 'dev_pin' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4 animate-fade-in">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-slate-900 text-base">Developer Portal Login</h2>
+              <button
+                onClick={() => resetForm('home')}
+                className="text-xs font-semibold text-slate-500 flex items-center gap-1"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back
+              </button>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={devPin}
+              onChange={(e) => setDevPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="Master PIN (Default: 9999)"
+              className="w-full min-h-[46px] rounded-xl border border-slate-200 px-3.5 text-center font-mono text-lg tracking-widest"
+            />
+            {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+            <button
+              onClick={() => {
+                if (devPin === DEV_MASTER_PIN) {
+                  setMode('dev_portal');
+                } else {
+                  setError('Wrong Developer Master PIN.');
+                }
+              }}
+              className="w-full min-h-[46px] rounded-xl bg-slate-900 text-white font-bold text-sm"
+            >
+              Open Developer Portal
+            </button>
           </div>
         )}
 
@@ -241,10 +300,14 @@ export function AuthHome({ onLoginSuccess, onStartNewAccount }: AuthHomeProps) {
                 <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-emerald-600" /> WhatsApp &amp; Thermal Print Bills</li>
               </ul>
               <button
-                onClick={() => onStartNewAccount('monthly')}
+                onClick={() => {
+                  setSelectedPlan('monthly');
+                  setError('');
+                  setMode('request');
+                }}
                 className="w-full min-h-[44px] rounded-xl border-2 border-orange-600 text-orange-600 hover:bg-orange-50 font-bold text-sm transition"
               >
-                Start with Monthly
+                Request Monthly Plan
               </button>
             </div>
 
@@ -269,10 +332,14 @@ export function AuthHome({ onLoginSuccess, onStartNewAccount }: AuthHomeProps) {
                 <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-white" /> All Future Feature Updates</li>
               </ul>
               <button
-                onClick={() => onStartNewAccount('yearly')}
+                onClick={() => {
+                  setSelectedPlan('yearly');
+                  setError('');
+                  setMode('request');
+                }}
                 className="w-full min-h-[44px] rounded-xl bg-white text-orange-700 hover:bg-orange-50 font-extrabold text-sm transition"
               >
-                Start with Yearly
+                Request Yearly Plan
               </button>
             </div>
 
@@ -300,6 +367,107 @@ export function AuthHome({ onLoginSuccess, onStartNewAccount }: AuthHomeProps) {
                 </a>
               </div>
             </div>
+          </div>
+        )}
+        {/* SUBMIT APPROVAL REQUEST FORM */}
+        {mode === 'request' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5 animate-fade-in">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-bold text-slate-900 text-base">Request Restaurant Account</h2>
+                <p className="text-[11px] text-orange-600 font-bold uppercase">
+                  Selected: {selectedPlan} Plan ({selectedPlan === 'yearly' ? '₹4,999/yr' : '₹499/mo'})
+                </p>
+              </div>
+              <button
+                onClick={() => setMode('plans')}
+                className="text-xs font-semibold text-slate-500 flex items-center gap-1"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back
+              </button>
+            </div>
+            <input
+              type="text"
+              value={reqRestName}
+              onChange={(e) => setReqRestName(e.target.value)}
+              placeholder="Restaurant Name *"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3.5 text-sm"
+            />
+            <input
+              type="text"
+              value={reqOwnerName}
+              onChange={(e) => setReqOwnerName(e.target.value)}
+              placeholder="Owner Full Name *"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3.5 text-sm"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="tel"
+                maxLength={10}
+                value={reqPhone}
+                onChange={(e) => setReqPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                placeholder="10-digit Mobile *"
+                className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={reqPin}
+                onChange={(e) => setReqPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Set 4-digit PIN *"
+                className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-center font-mono text-sm"
+              />
+            </div>
+            {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+            <button
+              onClick={() => {
+                if (!reqRestName.trim() || !reqOwnerName.trim() || reqPhone.length !== 10 || reqPin.length !== 4) {
+                  setError('Please fill all details including 10-digit mobile & 4-digit PIN.');
+                  return;
+                }
+                createPendingTenantRequest({
+                  name: reqRestName,
+                  ownerName: reqOwnerName,
+                  ownerPhone: reqPhone,
+                  ownerPin: reqPin,
+                  plan: selectedPlan,
+                });
+                setMode('pending_sent');
+              }}
+              className="w-full min-h-[46px] rounded-xl bg-orange-600 text-white font-bold text-sm"
+            >
+              Submit for Approval
+            </button>
+          </div>
+        )}
+
+        {/* APPROVAL PENDING CONFIRMATION */}
+        {mode === 'pending_sent' && (
+          <div className="bg-white rounded-2xl border border-amber-300 p-6 text-center shadow-sm space-y-3 animate-fade-in">
+            <div className="text-4xl">⏳</div>
+            <h2 className="text-lg font-extrabold text-slate-900">Approval Request Sent!</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Your <strong>{selectedPlan.toUpperCase()}</strong> plan request for{' '}
+              <strong>{reqRestName}</strong> has been sent to the RasoiPOS owner. Once payment is
+              verified and approved, your account will be activated.
+            </p>
+            <a
+              href={`https://wa.me/91${SALES_PHONE}?text=${encodeURIComponent(
+                `Hi! I submitted a ${selectedPlan.toUpperCase()} plan request for "${reqRestName}" (Owner: ${reqOwnerName}, Mobile: ${reqPhone}). Please approve & activate.`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[46px] rounded-xl bg-[#25D366] text-white font-bold text-sm flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-4 h-4" /> Send Payment Proof on WhatsApp
+            </a>
+            <button
+              onClick={() => resetForm('home')}
+              className="w-full min-h-[42px] rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+            >
+              Back to Login
+            </button>
           </div>
         )}
       </div>

@@ -599,10 +599,26 @@ export function AdminScreen() {
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
-            <h3 className="text-sm font-bold text-slate-900">Staff Accounts &amp; Mobile Login</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Staff Accounts &amp; Mobile Login</h3>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  state.profiles.length >= 3
+                    ? 'bg-red-50 text-red-700 border-red-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                }`}
+              >
+                {state.profiles.length} / 3 Users
+              </span>
+            </div>
             <p className="text-[11px] text-slate-500">
-              Staff apna mobile number + 4-digit PIN daal kar apne phone se login karega.
+              Standard plan includes <strong>1 Owner + 2 Staff</strong> (Waiter/Kitchen). Cannot create another Owner.
             </p>
+            {state.profiles.length >= 3 ? (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
+                User limit reached (3/3). Extra staff users carry an additional charge per user — contact RasoiPOS Owner to unlock more slots.
+              </div>
+            ) : (
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -624,12 +640,11 @@ export function AdminScreen() {
               <div className="flex gap-2">
                 <select
                   value={newStaffRole}
-                  onChange={(e) => setNewStaffRole(e.target.value as 'waiter' | 'kitchen' | 'admin')}
+                  onChange={(e) => setNewStaffRole(e.target.value as 'waiter' | 'kitchen')}
                   className="flex-1 min-h-[42px] rounded-xl border border-slate-200 px-2.5 text-xs bg-white"
                 >
                   <option value="waiter">Waiter / Captain</option>
                   <option value="kitchen">Kitchen Staff</option>
-                  <option value="admin">Admin / Manager</option>
                 </select>
                 <input
                   type="password"
@@ -642,7 +657,12 @@ export function AdminScreen() {
                 />
                 <button
                   onClick={() => {
-                    if (newStaffName.trim() && newStaffPhone.length === 10 && newStaffPin.length === 4) {
+                    if (
+                      state.profiles.length < 3 &&
+                      newStaffName.trim() &&
+                      newStaffPhone.length === 10 &&
+                      newStaffPin.length === 4
+                    ) {
                       addStaffProfile(newStaffName, newStaffRole, newStaffPin, newStaffPhone);
                       setNewStaffName('');
                       setNewStaffPhone('');
@@ -655,6 +675,7 @@ export function AdminScreen() {
                 </button>
               </div>
             </div>
+            )}
             {state.profiles.map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-2 py-1.5 border-t border-slate-100 first:border-0">
                 <div>
