@@ -83,6 +83,7 @@ interface PosContextValue {
   state: PosState;
   isLiveSupabase: boolean;
   isSyncing: boolean;
+  refreshNow: () => Promise<void>;
   activeOrderForTable: (tableId: string) => Order | undefined;
   kotsForOrder: (orderId: string) => Kot[];
   pendingKotCount: number;
@@ -186,7 +187,13 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Optional Supabase Realtime subscription when env vars are configured
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+
+  const refreshNow = useCallback(async () => {
+    await refreshRef.current();
+  }, []);
+
+  // Optional Supabase Realtime subscription + 3s live polling fallback when env vars are configured
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
 
@@ -273,7 +280,15 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    refreshRef.current = refreshFromSupabase;
     refreshFromSupabase();
+
+    // Live polling fallback (3s) so Android phones never miss a KOT even if WebSocket pauses
+    const pollId = window.setInterval(refreshFromSupabase, 3000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshFromSupabase();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     const sub = supabase
       .channel('pos-live-changes')
@@ -288,6 +303,8 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
       .subscribe();
 
     return () => {
+      window.clearInterval(pollId);
+      document.removeEventListener('visibilitychange', onVisibility);
       supabase?.removeChannel(sub);
     };
   }, []);
@@ -941,6 +958,7 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
         state,
         isLiveSupabase: isSupabaseConfigured,
         isSyncing,
+        refreshNow,
         activeOrderForTable,
         kotsForOrder,
         pendingKotCount,

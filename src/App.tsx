@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LogOut, UtensilsCrossed } from 'lucide-react';
+import { LogOut, RefreshCw, UtensilsCrossed } from 'lucide-react';
 import { ToastProvider } from './context/ToastContext';
 import { PosProvider, usePos } from './context/PosContext';
 import type { AppScreen, OrderType, Profile } from './types/pos';
@@ -13,7 +13,7 @@ import { BillingScreen } from './screens/BillingScreen';
 import { AdminScreen } from './screens/AdminScreen';
 
 function PosAppShell() {
-  const { state, isLiveSupabase } = usePos();
+  const { state, isLiveSupabase, isSyncing, refreshNow } = usePos();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [screen, setScreen] = useState<AppScreen>('tables');
 
@@ -118,14 +118,26 @@ function PosAppShell() {
             </div>
           </div>
 
-          <button
-            onClick={() => setProfile(null)}
-            className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 shrink-0 transition"
-            title="Switch Role / Logout"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Switch
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isLiveSupabase && (
+              <button
+                onClick={() => void refreshNow()}
+                className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition"
+                title="Sync Now"
+                aria-label="Sync Now"
+              >
+                <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin text-orange-600' : ''}`} />
+              </button>
+            )}
+            <button
+              onClick={() => setProfile(null)}
+              className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 shrink-0 transition"
+              title="Switch Role / Logout"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Switch
+            </button>
+          </div>
         </div>
       </header>
 

@@ -141,8 +141,8 @@ export async function syncMenuItemDelete(id: string) {
   warnIfError('delete menu_item', error);
 }
 
-export async function syncOrderUpsert(o: Order) {
-  if (!supabase) return;
+export async function syncOrderUpsert(o: Order): Promise<string | null> {
+  if (!supabase) return null;
   const { error } = await supabase.from('orders').upsert({
     id: o.id,
     order_number: o.order_number,
@@ -161,12 +161,16 @@ export async function syncOrderUpsert(o: Order) {
     created_at: o.created_at,
     paid_at: o.paid_at,
   });
-  warnIfError('upsert order', error);
+  if (error) {
+    warnIfError('upsert order', error);
+    return error.message;
+  }
+  return null;
 }
 
-export async function syncKotInsert(k: Kot) {
-  if (!supabase) return;
-  const { error: kotErr } = await supabase.from('kots').insert({
+export async function syncKotInsert(k: Kot): Promise<string | null> {
+  if (!supabase) return null;
+  const { error: kotErr } = await supabase.from('kots').upsert({
     id: k.id,
     order_id: k.order_id,
     kot_number: k.kot_number,
@@ -175,24 +179,36 @@ export async function syncKotInsert(k: Kot) {
     created_at: k.created_at,
     updated_at: k.updated_at,
   });
-  warnIfError('insert kot', kotErr);
+  if (kotErr) {
+    warnIfError('insert kot', kotErr);
+    return kotErr.message;
+  }
 
   if (k.items.length > 0) {
-    const { error: itemsErr } = await supabase.from('kot_items').insert(
-      k.items.map((it) => ({
-        id: it.id,
-        kot_id: it.kot_id,
-        menu_item_id: it.menu_item_id || null,
-        item_name: it.item_name,
-        price: it.price,
-        quantity: it.quantity,
-        notes: it.notes || null,
-        is_done: it.is_done,
-        is_veg: it.is_veg,
-      }))
-    );
-    warnIfError('insert kot_items', itemsErr);
+    const rows = k.items.map((it) => ({
+      id: it.id,
+      kot_id: it.kot_id,
+      menu_item_id: it.menu_item_id || null,
+      item_name: it.item_name,
+      price: it.price,
+      quantity: it.quantity,
+      notes: it.notes || null,
+      is_done: it.is_done,
+      is_veg: it.is_veg,
+    }));
+    const { error: itemsErr } = await supabase.from('kot_items').upsert(rows);
+    if (itemsErr) {
+      warnIfError('insert kot_items (retrying without menu_item_id FK)', itemsErr);
+      // Retry with null menu_item_id so item_name/price/qty still reach the Kitchen immediately
+      const fallbackRows = rows.map((r) => ({ ...r, menu_item_id: null }));
+      const { error: retryErr } = await supabase.from('kot_items').upsert(fallbackRows);
+      if (retryErr) {
+        warnIfError('insert kot_items retry', retryErr);
+        return retryErr.message;
+      }
+    }
   }
+  return null;
 }
 
 export async function syncKotStatus(id: string, status: Kot['status'], cancelReason?: string) {
