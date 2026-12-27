@@ -44,6 +44,7 @@ export function AdminScreen() {
   const [newTableLabel, setNewTableLabel] = useState('');
   const [newTableSeats, setNewTableSeats] = useState('4');
   const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffPhone, setNewStaffPhone] = useState('');
   const [newStaffRole, setNewStaffRole] = useState<'waiter' | 'kitchen' | 'admin'>('waiter');
   const [newStaffPin, setNewStaffPin] = useState('');
 
@@ -570,51 +571,70 @@ export function AdminScreen() {
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
-            <h3 className="text-sm font-bold text-slate-900">Staff Accounts & PINs</h3>
-            <div className="grid grid-cols-12 gap-2">
-              <input
-                type="text"
-                value={newStaffName}
-                onChange={(e) => setNewStaffName(e.target.value)}
-                placeholder="Staff name"
-                className="col-span-5 min-h-[42px] rounded-xl border border-slate-200 px-2.5 text-xs"
-              />
-              <select
-                value={newStaffRole}
-                onChange={(e) => setNewStaffRole(e.target.value as 'waiter' | 'kitchen' | 'admin')}
-                className="col-span-3 min-h-[42px] rounded-xl border border-slate-200 px-1.5 text-xs bg-white"
-              >
-                <option value="waiter">Waiter</option>
-                <option value="kitchen">Kitchen</option>
-                <option value="admin">Admin</option>
-              </select>
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                value={newStaffPin}
-                onChange={(e) => setNewStaffPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="PIN"
-                className="col-span-2 min-h-[42px] rounded-xl border border-slate-200 px-1 text-center font-mono text-xs"
-              />
-              <button
-                onClick={() => {
-                  if (newStaffName.trim() && newStaffPin.length === 4) {
-                    addStaffProfile(newStaffName, newStaffRole, newStaffPin);
-                    setNewStaffName('');
-                    setNewStaffPin('');
-                  }
-                }}
-                className="col-span-2 min-h-[42px] rounded-xl bg-orange-600 text-white text-xs font-bold"
-              >
-                Add
-              </button>
+            <h3 className="text-sm font-bold text-slate-900">Staff Accounts &amp; Mobile Login</h3>
+            <p className="text-[11px] text-slate-500">
+              Staff apna mobile number + 4-digit PIN daal kar apne phone se login karega.
+            </p>
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={newStaffName}
+                  onChange={(e) => setNewStaffName(e.target.value)}
+                  placeholder="Staff name"
+                  className="min-h-[42px] rounded-xl border border-slate-200 px-3 text-xs"
+                />
+                <input
+                  type="tel"
+                  maxLength={10}
+                  value={newStaffPhone}
+                  onChange={(e) => setNewStaffPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="10-digit mobile"
+                  className="min-h-[42px] rounded-xl border border-slate-200 px-3 text-xs"
+                />
+              </div>
+              <div className="flex gap-2">
+                <select
+                  value={newStaffRole}
+                  onChange={(e) => setNewStaffRole(e.target.value as 'waiter' | 'kitchen' | 'admin')}
+                  className="flex-1 min-h-[42px] rounded-xl border border-slate-200 px-2.5 text-xs bg-white"
+                >
+                  <option value="waiter">Waiter / Captain</option>
+                  <option value="kitchen">Kitchen Staff</option>
+                  <option value="admin">Admin / Manager</option>
+                </select>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={newStaffPin}
+                  onChange={(e) => setNewStaffPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="PIN"
+                  className="w-20 min-h-[42px] rounded-xl border border-slate-200 px-2 text-center font-mono text-xs"
+                />
+                <button
+                  onClick={() => {
+                    if (newStaffName.trim() && newStaffPhone.length === 10 && newStaffPin.length === 4) {
+                      addStaffProfile(newStaffName, newStaffRole, newStaffPin, newStaffPhone);
+                      setNewStaffName('');
+                      setNewStaffPhone('');
+                      setNewStaffPin('');
+                    }
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl bg-orange-600 text-white text-xs font-bold"
+                >
+                  Add
+                </button>
+              </div>
             </div>
             {state.profiles.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-2 py-1 border-t border-slate-100 first:border-0">
+              <div key={p.id} className="flex items-center justify-between gap-2 py-1.5 border-t border-slate-100 first:border-0">
                 <div>
                   <div className="text-sm font-semibold text-slate-900">{p.full_name}</div>
-                  <div className="text-[11px] uppercase font-bold text-slate-400">{p.role}</div>
+                  <div className="text-[11px] text-slate-500">
+                    <span className="uppercase font-bold text-slate-400">{p.role}</span>
+                    {p.phone ? ` • +91 ${p.phone}` : ''}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <input

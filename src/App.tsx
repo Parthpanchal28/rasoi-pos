@@ -3,7 +3,7 @@ import { LogOut, UtensilsCrossed } from 'lucide-react';
 import { ToastProvider } from './context/ToastContext';
 import { PosProvider, usePos } from './context/PosContext';
 import type { AppScreen, OrderType, Profile } from './types/pos';
-import { RoleLogin } from './components/RoleLogin';
+import { AuthHome } from './components/AuthHome';
 import { SetupWizard } from './components/SetupWizard';
 import { BottomNav } from './components/BottomNav';
 import { TablesScreen } from './screens/TablesScreen';
@@ -29,10 +29,13 @@ function PosAppShell() {
   });
   const [billingOrderId, setBillingOrderId] = useState<string | null>(null);
 
-  if (!state.isInitialized) {
+  const [showSetupWizard, setShowSetupWizard] = useState(false);
+
+  if (showSetupWizard) {
     return (
       <SetupWizard
         onComplete={(owner) => {
+          setShowSetupWizard(false);
           setProfile(owner);
           setScreen('admin');
         }}
@@ -42,10 +45,13 @@ function PosAppShell() {
 
   if (!profile) {
     return (
-      <RoleLogin
-        onSelectProfile={(p) => {
+      <AuthHome
+        onLoginSuccess={(p) => {
           setProfile(p);
           setScreen(p.role === 'kitchen' ? 'kds' : 'tables');
+        }}
+        onStartNewAccount={() => {
+          setShowSetupWizard(true);
         }}
       />
     );

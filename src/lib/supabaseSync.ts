@@ -28,6 +28,7 @@ export async function syncInitialSetup(
           full_name: p.full_name,
           role: p.role,
           pin: p.pin,
+          phone: p.phone || null,
         }))
       );
       warnIfError('insert profiles', error);
@@ -57,6 +58,7 @@ export async function syncProfileInsert(p: Profile) {
     full_name: p.full_name,
     role: p.role,
     pin: p.pin,
+    phone: p.phone || null,
   });
   warnIfError('insert profile', error);
 }
