@@ -15,6 +15,7 @@ import type { Profile } from '../types/pos';
 import { unlockAudio } from '../lib/utils';
 import {
   createPendingTenantRequest,
+  loadTenants,
   SuperAdminScreen,
 } from '../screens/SuperAdminScreen';
 
@@ -65,6 +66,37 @@ export function AuthHome({ onLoginSuccess }: AuthHomeProps) {
     });
 
     if (!match) {
+      // Check approved/pending restaurants from Developer Portal (Multi-Tenant login)
+      if (roleScope === 'owner') {
+        const tenant = loadTenants().find(
+          (t) => t.ownerPhone === cleanPhone && t.ownerPin === pin
+        );
+        if (tenant) {
+          if (tenant.status === 'pending') {
+            setError('Your account is still waiting for Developer approval.');
+            return;
+          }
+          if (tenant.status === 'suspended') {
+            setError('Your account is suspended. Please contact RasoiPOS owner.');
+            return;
+          }
+          if (tenant.status === 'rejected') {
+            setError('Your account request was rejected. Please contact sales.');
+            return;
+          }
+          // Approved & Active!
+          unlockAudio();
+          onLoginSuccess({
+            id: tenant.id,
+            full_name: tenant.ownerName,
+            role: 'admin',
+            pin: tenant.ownerPin,
+            phone: tenant.ownerPhone,
+          });
+          return;
+        }
+      }
+
       // Friendly fallback check: if owner tries staff tab or vice-versa
       const anyMatch = state.profiles.find(
         (p) => (p.phone ?? '').replace(/\D/g, '').slice(-10) === cleanPhone && p.pin === pin
