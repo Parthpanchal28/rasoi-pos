@@ -42,13 +42,14 @@ export function BillingScreen({ orderId, onSelectOrder, onBackToTables }: Billin
     () =>
       state.orders
         .filter((o) => o.status === 'open')
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
     [state.orders]
   );
 
+  // Only treat orderId as selected if it is still OPEN (never keep showing a paid bill!)
   const selectedOrder = orderId
-    ? state.orders.find((o) => o.id === orderId)
-    : openOrders[0];
+    ? openOrders.find((o) => o.id === orderId)
+    : undefined;
 
   const [discount, setDiscount] = useState<string>('0');
   const [discountType, setDiscountType] = useState<DiscountType>('flat');
@@ -95,21 +96,72 @@ export function BillingScreen({ orderId, onSelectOrder, onBackToTables }: Billin
     }
   }, [matchedCustomer]);
 
+  // When no specific bill is opened, show the clean Bill Queue (T1, T2, Parcel...) or "No bills yet"
   if (!selectedOrder) {
     return (
-      <div className="space-y-4 pb-24">
-        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
-          <p className="text-base font-bold text-slate-800">No Active Bills</p>
-          <p className="text-xs text-slate-500 mt-1">
-            Open a table or takeaway order and send a KOT first.
-          </p>
+      <div className="space-y-3 pb-24">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-sm font-extrabold text-slate-900">
+            Open Bills ({openOrders.length})
+          </h2>
           <button
             onClick={onBackToTables}
-            className="mt-4 min-h-[44px] px-5 rounded-xl bg-orange-600 text-white text-sm font-bold"
+            className="text-xs font-bold text-orange-600 hover:underline"
           >
-            Go to Tables
+            + Tables
           </button>
         </div>
+
+        {openOrders.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center shadow-sm">
+            <div className="text-3xl mb-2">🧾</div>
+            <p className="text-base font-extrabold text-slate-900">No Bills Yet</p>
+            <p className="text-xs text-slate-500 mt-1">
+              All bills are cleared! Open a table or parcel order to create a new bill.
+            </p>
+            <button
+              onClick={onBackToTables}
+              className="mt-4 min-h-[44px] px-5 rounded-xl bg-orange-600 text-white text-sm font-bold"
+            >
+              Go to Tables
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {openOrders.map((ord) => {
+              const kotCount = kotsForOrder(ord.id).filter((k) => k.status !== 'cancelled').length;
+              return (
+                <button
+                  key={ord.id}
+                  onClick={() => onSelectOrder(ord.id)}
+                  className="w-full text-left bg-white rounded-2xl border border-slate-200 hover:border-orange-400 p-4 flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-extrabold text-slate-900">
+                        {ord.order_type === 'takeaway'
+                          ? `Parcel #${ord.order_number}`
+                          : `Table ${ord.table_label}`}
+                      </span>
+                      <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                        {kotCount} KOT
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      Bill #{ord.order_number} • Started {formatTime(ord.created_at)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-lg font-extrabold text-orange-600 tabular-nums">
+                      {formatINR(ord.total)}
+                    </div>
+                    <div className="text-[11px] font-bold text-slate-500">Tap to settle →</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }
@@ -139,7 +191,8 @@ export function BillingScreen({ orderId, onSelectOrder, onBackToTables }: Billin
       customerName,
       customerPhone,
     });
-    onBackToTables();
+    // Return to clean bill queue (clearing selected orderId so completed bill disappears immediately!)
+    onSelectOrder('');
   };
 
   const handleWhatsApp = () => {

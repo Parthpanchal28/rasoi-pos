@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   BarChart3,
+  Building2,
   Camera,
   MessageCircle,
   Pencil,
@@ -18,8 +19,9 @@ import type { MenuItem } from '../types/pos';
 import { formatINR, formatShortDate, formatTime, isToday } from '../lib/utils';
 import { VegDot } from '../components/VegDot';
 import { MenuScannerModal } from '../components/MenuScannerModal';
+import { CorporateScreen } from './CorporateScreen';
 
-type AdminTab = 'reports' | 'menu' | 'crm' | 'settings';
+type AdminTab = 'reports' | 'menu' | 'crm' | 'corporate' | 'settings';
 
 export function AdminScreen() {
   const {
@@ -185,12 +187,13 @@ export function AdminScreen() {
   return (
     <div className="space-y-4 pb-24">
       {/* Admin Sub-Navigation */}
-      <div className="grid grid-cols-4 gap-1.5 bg-slate-200/70 p-1 rounded-2xl">
+      <div className="grid grid-cols-5 gap-1 bg-slate-200/70 p-1 rounded-2xl">
         {(
           [
             { id: 'reports', label: 'Reports', icon: BarChart3 },
             { id: 'menu', label: 'Menu', icon: Utensils },
             { id: 'crm', label: 'CRM', icon: Users },
+            { id: 'corporate', label: 'Corp', icon: Building2 },
             { id: 'settings', label: 'Staff', icon: Settings },
           ] as const
         ).map((t) => {
@@ -482,6 +485,9 @@ export function AdminScreen() {
           </div>
         </div>
       )}
+
+      {/* CORPORATE / DAILY TIFFIN LEDGER TAB */}
+      {tab === 'corporate' && <CorporateScreen />}
 
       {/* SETTINGS & STAFF TAB */}
       {tab === 'settings' && (
