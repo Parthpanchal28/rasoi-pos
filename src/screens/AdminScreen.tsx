@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   BarChart3,
+  Camera,
   MessageCircle,
   Pencil,
   Plus,
@@ -16,6 +17,7 @@ import { usePos } from '../context/PosContext';
 import type { MenuItem } from '../types/pos';
 import { formatINR, formatShortDate, formatTime, isToday } from '../lib/utils';
 import { VegDot } from '../components/VegDot';
+import { MenuScannerModal } from '../components/MenuScannerModal';
 
 type AdminTab = 'reports' | 'menu' | 'crm' | 'settings';
 
@@ -39,6 +41,7 @@ export function AdminScreen() {
 
   const [tab, setTab] = useState<AdminTab>('menu');
   const [menuSearch, setMenuSearch] = useState('');
+  const [showScanner, setShowScanner] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [crmSearch, setCrmSearch] = useState('');
   const [newTableLabel, setNewTableLabel] = useState('');
@@ -318,6 +321,25 @@ export function AdminScreen() {
       {/* MENU MANAGER TAB */}
       {tab === 'menu' && (
         <div className="space-y-3">
+          {/* AI Menu Card Photo Scanner Banner */}
+          <button
+            onClick={() => setShowScanner(true)}
+            className="w-full min-h-[52px] rounded-2xl bg-gradient-to-r from-orange-600 to-amber-500 text-white px-4 py-3 flex items-center justify-between shadow-md shadow-orange-600/20 active:scale-[0.99] transition"
+          >
+            <div className="flex items-center gap-2.5 text-left">
+              <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <Camera className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-extrabold leading-tight">Scan Menu Card Photo</div>
+                <div className="text-[11px] text-orange-100">Auto-add categories &amp; dishes from photo</div>
+              </div>
+            </div>
+            <span className="text-xs font-bold bg-white/20 px-2.5 py-1 rounded-full shrink-0">
+              AI Scan
+            </span>
+          </button>
+
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -679,6 +701,8 @@ export function AdminScreen() {
           </div>
         </div>
       )}
+
+      {showScanner && <MenuScannerModal onClose={() => setShowScanner(false)} />}
 
       {/* Add / Edit Menu Item Modal */}
       {showItemModal && (

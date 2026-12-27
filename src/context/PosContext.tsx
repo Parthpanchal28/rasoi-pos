@@ -188,6 +188,9 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshRef = useRef<() => Promise<void>>(async () => {});
+  // Prevent 3s polling from reverting a just-settled order or just-freed table before Supabase confirms write
+  const settledOrderGuardRef = useRef<Map<string, number>>(new Map());
+  const freedTableGuardRef = useRef<Map<string, number>>(new Map());
 
   const refreshNow = useCallback(async () => {
     await refreshRef.current();
@@ -234,34 +237,50 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
             kotItemsByKot.set(ki.kot_id, arr);
           }
 
+          const nowMs = Date.now();
+          // Clean up expired guards (>15s old)
+          for (const [id, ts] of settledOrderGuardRef.current.entries()) {
+            if (nowMs - ts > 15000) settledOrderGuardRef.current.delete(id);
+          }
+          for (const [id, ts] of freedTableGuardRef.current.entries()) {
+            if (nowMs - ts > 15000) freedTableGuardRef.current.delete(id);
+          }
+
           const hasRemoteProfiles = (profRes.data ?? []).length > 0;
           isRemoteUpdateRef.current = true;
           setState((prev) => ({
             ...prev,
             isInitialized: hasRemoteProfiles ? true : prev.isInitialized,
             profiles: hasRemoteProfiles ? (profRes.data as Profile[]) : prev.profiles,
-            tables: tablesRes.data.map((t) => ({
-              id: t.id,
-              label: t.label,
-              seats: t.seats ?? 4,
-              status: t.status,
-              active_order_id: t.active_order_id,
-              sort_order: t.sort_order ?? 0,
-            })),
+            tables: tablesRes.data.map((t) => {
+              const guardedFree = freedTableGuardRef.current.has(t.id);
+              return {
+                id: t.id,
+                label: t.label,
+                seats: t.seats ?? 4,
+                status: guardedFree ? 'available' : t.status,
+                active_order_id: guardedFree ? null : t.active_order_id,
+                sort_order: t.sort_order ?? 0,
+              };
+            }),
             categories: catsRes.data as MenuCategory[],
             menuItems: itemsRes.data.map((m) => ({ ...m, price: Number(m.price) })),
             customers: (custsRes.data ?? []).map((c) => ({
               ...c,
               total_spent: Number(c.total_spent),
             })),
-            orders: ordersRes.data.map((o) => ({
-              ...o,
-              table_label: o.table_id ? tableLabelMap.get(o.table_id) ?? 'Table' : 'Takeaway',
-              subtotal: Number(o.subtotal),
-              discount: Number(o.discount),
-              gst_percent: Number(o.gst_percent),
-              total: Number(o.total),
-            })),
+            orders: ordersRes.data.map((o) => {
+              const guardedPaid = settledOrderGuardRef.current.has(o.id);
+              return {
+                ...o,
+                status: guardedPaid ? 'paid' : o.status,
+                table_label: o.table_id ? tableLabelMap.get(o.table_id) ?? 'Table' : 'Takeaway',
+                subtotal: Number(o.subtotal),
+                discount: Number(o.discount),
+                gst_percent: Number(o.gst_percent),
+                total: Number(o.total),
+              };
+            }),
             kots: kotsRes.data.map((k) => ({
               ...k,
               items: kotItemsByKot.get(k.id) ?? [],
@@ -674,6 +693,12 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
               t.id === ord.table_id ? { ...t, status: 'available' as const, active_order_id: null } : t
             )
           : prev.tables;
+
+        // Guard against 3s polling reverting this order/table while write is in flight
+        settledOrderGuardRef.current.set(ord.id, Date.now());
+        if (ord.table_id) {
+          freedTableGuardRef.current.set(ord.table_id, Date.now());
+        }
 
         if (customerId) {
           const custObj = nextCustomers.find((c) => c.id === customerId);
