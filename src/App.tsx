@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LogOut, RefreshCw, UtensilsCrossed } from 'lucide-react';
+import type { Session } from '@supabase/supabase-js';
 import { ToastProvider } from './context/ToastContext';
 import { PosProvider, usePos } from './context/PosContext';
 import type { AppScreen, OrderType, Profile } from './types/pos';
-import { AuthHome } from './components/AuthHome';
-import { SetupWizard } from './components/SetupWizard';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { SupabaseAuthLogin } from './components/SupabaseAuthLogin';
 import { BottomNav } from './components/BottomNav';
 import { TablesScreen } from './screens/TablesScreen';
 import { PosOrderScreen } from './screens/PosOrderScreen';
@@ -14,8 +15,51 @@ import { AdminScreen } from './screens/AdminScreen';
 
 function PosAppShell() {
   const { state, isLiveSupabase, isSyncing, refreshNow } = usePos();
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [screen, setScreen] = useState<AppScreen>('tables');
+
+  // Track Supabase Auth session cleanly
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthLoading(false);
+      return;
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session ?? null);
+      if (data.session?.user) {
+        const email = data.session.user.email ?? 'Admin';
+        setProfile({
+          id: data.session.user.id,
+          full_name: email.split('@')[0],
+          role: 'admin',
+          pin: '',
+        });
+      }
+      setAuthLoading(false);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession?.user) {
+        const email = nextSession.user.email ?? 'Admin';
+        setProfile({
+          id: nextSession.user.id,
+          full_name: email.split('@')[0],
+          role: 'admin',
+          pin: '',
+        });
+      } else {
+        setProfile(null);
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   // Active order context for POS and Billing screens
   const [posContext, setPosContext] = useState<{
@@ -29,29 +73,19 @@ function PosAppShell() {
   });
   const [billingOrderId, setBillingOrderId] = useState<string | null>(null);
 
-  const [showSetupWizard, setShowSetupWizard] = useState(false);
-
-  if (showSetupWizard) {
+  if (authLoading) {
     return (
-      <SetupWizard
-        onComplete={(owner) => {
-          setShowSetupWizard(false);
-          setProfile(owner);
-          setScreen('admin');
-        }}
-      />
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-sm font-semibold text-slate-500">Checking session...</div>
+      </div>
     );
   }
 
-  if (!profile) {
+  if (!session || !profile) {
     return (
-      <AuthHome
-        onLoginSuccess={(p) => {
-          setProfile(p);
-          setScreen(p.role === 'kitchen' ? 'kds' : 'tables');
-        }}
-        onStartNewAccount={() => {
-          setShowSetupWizard(true);
+      <SupabaseAuthLogin
+        onSuccess={() => {
+          setScreen('tables');
         }}
       />
     );
@@ -130,12 +164,18 @@ function PosAppShell() {
               </button>
             )}
             <button
-              onClick={() => setProfile(null)}
+              onClick={() => {
+                if (supabase) {
+                  void supabase.auth.signOut();
+                } else {
+                  setProfile(null);
+                }
+              }}
               className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 shrink-0 transition"
-              title="Switch Role / Logout"
+              title="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Switch
+              Logout
             </button>
           </div>
         </div>
