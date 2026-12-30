@@ -250,7 +250,7 @@ function PosAppShell() {
 export default function App() {
   return (
     <ToastProvider>
-      <PosProvider>
+      <PosProvider tenantKey="active_session">
         <PosAppShell />
       </PosProvider>
     </ToastProvider>

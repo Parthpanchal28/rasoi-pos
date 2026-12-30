@@ -18,6 +18,7 @@ import type {
 import { EMPTY_STATE } from '../data/seed';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
+  setActiveRestaurantId,
   syncCategoryDelete,
   syncCategoryInsert,
   syncCustomerUpsert,
@@ -134,6 +135,11 @@ export function PosProvider({
   });
   const [isSyncing, setIsSyncing] = useState(false);
 
+  // Keep supabaseSync stamped with the active tenant's restaurant_id
+  useEffect(() => {
+    setActiveRestaurantId(tenantKey);
+  }, [tenantKey]);
+
   // Switch cleanly to this tenant's isolated state whenever login changes
   useEffect(() => {
     try {
@@ -222,16 +228,22 @@ export function PosProvider({
       if (!supabase) return;
       setIsSyncing(true);
       try {
+        const filterTenant = tenantKey && tenantKey !== 'default' && tenantKey !== 'active_session';
+        const q = (table: string) => {
+          const base = supabase!.from(table).select('*');
+          return filterTenant ? base.eq('restaurant_id', tenantKey) : base;
+        };
+
         const [tablesRes, catsRes, itemsRes, custsRes, ordersRes, kotsRes, kotItemsRes, profRes] =
           await Promise.all([
-            supabase.from('restaurant_tables').select('*').order('sort_order'),
-            supabase.from('menu_categories').select('*').order('sort_order'),
-            supabase.from('menu_items').select('*'),
-            supabase.from('customers').select('*'),
-            supabase.from('orders').select('*').order('created_at', { ascending: false }),
-            supabase.from('kots').select('*').order('created_at', { ascending: true }),
+            q('restaurant_tables').order('sort_order'),
+            q('menu_categories').order('sort_order'),
+            q('menu_items'),
+            q('customers'),
+            q('orders').order('created_at', { ascending: false }),
+            q('kots').order('created_at', { ascending: true }),
             supabase.from('kot_items').select('*'),
-            supabase.from('profiles').select('*'),
+            q('profiles'),
           ]);
 
         if (tablesRes.data && catsRes.data && itemsRes.data && ordersRes.data && kotsRes.data) {
