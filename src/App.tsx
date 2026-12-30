@@ -6,6 +6,7 @@ import { PosProvider, usePos } from './context/PosContext';
 import type { AppScreen, OrderType, Profile } from './types/pos';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { SupabaseAuthLogin } from './components/SupabaseAuthLogin';
+import { SetupWizard } from './components/SetupWizard';
 import { BottomNav } from './components/BottomNav';
 import { TablesScreen } from './screens/TablesScreen';
 import { PosOrderScreen } from './screens/PosOrderScreen';
@@ -90,6 +91,17 @@ function PosAppShell() {
         onStaffSuccess={(staffProfile) => {
           setProfile(staffProfile);
           setScreen(staffProfile.role === 'kitchen' ? 'kds' : 'tables');
+        }}
+      />
+    );
+  }
+
+  if (!state.isInitialized && profile.role === 'admin') {
+    return (
+      <SetupWizard
+        onComplete={(owner) => {
+          setProfile(owner);
+          setScreen('admin');
         }}
       />
     );

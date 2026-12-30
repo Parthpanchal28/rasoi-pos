@@ -113,23 +113,41 @@ interface PosContextValue {
 
 const PosContext = createContext<PosContextValue | null>(null);
 
-function loadInitialState(): PosState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_STATE;
-    const parsed = JSON.parse(raw) as PosState;
-    if (!parsed || typeof parsed.isInitialized !== 'boolean') {
+export function PosProvider({
+  children,
+  tenantKey = 'default',
+}: {
+  children: React.ReactNode;
+  tenantKey?: string;
+}) {
+  const storageKey = `${STORAGE_KEY}_${tenantKey}`;
+  const [state, setState] = useState<PosState>(() => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_${tenantKey}`);
+      if (!raw) return EMPTY_STATE;
+      const parsed = JSON.parse(raw) as PosState;
+      if (!parsed || typeof parsed.isInitialized !== 'boolean') return EMPTY_STATE;
+      return parsed;
+    } catch {
       return EMPTY_STATE;
     }
-    return parsed;
-  } catch {
-    return EMPTY_STATE;
-  }
-}
-
-export function PosProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<PosState>(loadInitialState);
+  });
   const [isSyncing, setIsSyncing] = useState(false);
+
+  // Switch cleanly to this tenant's isolated state whenever login changes
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) {
+        setState(EMPTY_STATE);
+        return;
+      }
+      const parsed = JSON.parse(raw) as PosState;
+      setState(parsed && typeof parsed.isInitialized === 'boolean' ? parsed : EMPTY_STATE);
+    } catch {
+      setState(EMPTY_STATE);
+    }
+  }, [storageKey]);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const isRemoteUpdateRef = useRef(false);
   const prevPendingIdsRef = useRef<Set<string>>(
@@ -137,10 +155,10 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
   );
   const { showToast } = useToast();
 
-  // Persist to localStorage & broadcast to sibling tabs (simulates instant Waiter <-> Kitchen phone sync)
+  // Persist to tenant-isolated localStorage & broadcast to sibling tabs
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey, JSON.stringify(state));
     } catch {
       // Storage full or unavailable
     }
